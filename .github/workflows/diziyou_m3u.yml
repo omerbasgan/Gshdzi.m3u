@@ -1,0 +1,62 @@
+name: Build Diziyou M3U
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      episode_ids:
+        description: "Virgülle ayrılmış ID'ler (boş bırakılabilir)"
+        required: false
+        default: ""
+      start_id:
+        description: "Başlangıç ID (opsiyonel)"
+        required: false
+        default: ""
+      end_id:
+        description: "Bitiş ID (opsiyonel)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install requests
+        run: pip install requests
+
+      - name: Generate diziyou.m3u
+        env:
+          SCAN_URLS: ${{ vars.SCAN_URLS }}
+          EPISODE_IDS: ${{ github.event.inputs.episode_ids || vars.EPISODE_IDS || '' }}
+          START_ID: ${{ github.event.inputs.start_id || vars.START_ID || '' }}
+          END_ID: ${{ github.event.inputs.end_id || vars.END_ID || '' }}
+          OUTPUT_FILE: diziyou.m3u
+        run: python build_m3u.py
+
+      - name: Commit and push diziyou.m3u
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add diziyou.m3u
+          if git diff --staged --quiet; then
+            echo "Değişiklik yok."
+            exit 0
+          fi
+          git commit -m "chore: update diziyou.m3u"
+          BRANCH="${GITHUB_REF_NAME:-main}"
+          git pull --rebase origin "$BRANCH" || true
+          git push origin "HEAD:$BRANCH"
